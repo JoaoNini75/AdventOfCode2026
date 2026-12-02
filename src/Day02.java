@@ -3,6 +3,7 @@ import java.io.FileNotFoundException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Scanner;
+import java.util.function.Supplier;
 
 public class Day02 {
 
@@ -12,8 +13,12 @@ public class Day02 {
 
     void main() {
         readFile(getInputFilename());
-        System.out.println("Puzzle 1 solution: " + solve1());
-        System.out.println("Puzzle 2 solution: " + solve2());
+
+        int result1 = timeExecution(Day02::solve1);
+        System.out.println("Puzzle 1 solution: " + result1);
+
+        int result2 = timeExecution(Day02::solve2);
+        System.out.println("Puzzle 2 solution: " + result2);
     }
 
     private static int solve1() {
@@ -65,7 +70,7 @@ public class Day02 {
             int distanceIndexes = getDistanceIndexes(currIdx, nextIdx);
 
             if (distanceIndexes == WAYPOINTS.size()) {
-                break;
+                return nextIdx;
             }
 
             if (distanceIndexes > maxDistance) {
@@ -115,6 +120,18 @@ public class Day02 {
 
     private static String getInputFilename() {
         return Day02.class.getCanonicalName().toLowerCase() + ".txt";
+    }
+
+    public static <T> T timeExecution(Supplier<T> task) {
+        long startTime = System.nanoTime();
+
+        try {
+            return task.get();
+        } finally {
+            long durationNanos = System.nanoTime() - startTime;
+            double durationMillis = durationNanos / 1_000_000.0;
+            System.out.printf("Execution took: %.3f ms%n", durationMillis);
+        }
     }
 
 }
