@@ -1,5 +1,7 @@
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 import java.util.function.Supplier;
 
@@ -78,7 +80,71 @@ public class Day03 {
     }
 
     private static int solve2() {
-        return 0;
+        List<int[]> trees = new ArrayList<>();
+
+        // Collect all tree coordinates
+        for (int row = 0; row < INPUT_ROWS; row++) {
+            for (int col = 0; col < INPUT_COLS; col++) {
+                if (input[row][col]) {
+                    trees.add(new int[]{row, col});
+                }
+            }
+        }
+
+        int squares = 0;
+
+        // Try every pair of trees
+        for (int i = 0; i < trees.size(); i++) {
+            for (int j = i + 1; j < trees.size(); j++) {
+
+                int row1 = trees.get(i)[0];
+                int col1 = trees.get(i)[1];
+
+                int row2 = trees.get(j)[0];
+                int col2 = trees.get(j)[1];
+
+                // Ensure the second point is to the right
+                if (col1 == col2) {
+                    continue;
+                }
+
+                if (col1 > col2) {
+                    int temp = row1;
+                    row1 = row2;
+                    row2 = temp;
+
+                    temp = col1;
+                    col1 = col2;
+                    col2 = temp;
+                }
+
+                int dr = row2 - row1;
+                int dc = col2 - col1;
+
+                // Ensure the second point is on the same row or below
+                if (dr < 0) {
+                    continue;
+                }
+
+                // Rotate the vector (dr, dc) by 90 degrees
+                int otherRow1 = row1 + dc;
+                int otherCol1 = col1 - dr;
+
+                int otherRow2 = row2 + dc;
+                int otherCol2 = col2 - dr;
+
+                // Check whether the other two corners contain trees
+                if (isTree(otherRow1, otherCol1) && isTree(otherRow2, otherCol2)) {
+                    squares++;
+                }
+            }
+        }
+
+        return squares;
+    }
+
+    private static boolean isTree(int row, int col) {
+        return row >= 0 && row < INPUT_ROWS && col >= 0 && col < INPUT_COLS && input[row][col];
     }
 
     private static void treatInput(String line) {
