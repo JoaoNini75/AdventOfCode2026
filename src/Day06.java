@@ -87,7 +87,7 @@ public class Day06 {
     private static String solve2() {
         setInitial3Coords();
 
-        
+
 
         return "x,y";
     }
