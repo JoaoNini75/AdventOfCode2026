@@ -9,7 +9,9 @@ public class Day10 {
 
     record Candidate(int instructions, Coords2D coords) {}
 
-    record RegionCandidate(int instructions, List<Coords2D> robots) {}
+    record RegionCandidateBFS(int instructions, List<Coords2D> robots) {}
+
+    record RegionCandidateAStar(double f, int g, double h, List<Coords2D> robots) {}
 
     private static class Region {
         public List<Coords2D> robots;
@@ -53,7 +55,7 @@ public class Day10 {
             long regionInstructions = 0L;
 
             for (Coords2D robot : region.robots) {
-                int robotInstructions = calculateRobotMinInstructions(robot, region.map);
+                int robotInstructions = calculateRobotMinInstructionsBFS(robot, region.map);
                 //System.out.println("\nRobot instructions: " + robotInstructions);
                 regionInstructions += robotInstructions;
             }
@@ -69,8 +71,8 @@ public class Day10 {
         long totalInstructions = 1L;
 
         for (Region region : input) {
-            long regionInstructions = calculateRegionMinInstructions(region);
-            System.out.println("\n-> Region instructions: " + regionInstructions);
+            long regionInstructions = calculateRegionMinInstructionsAStar(region);
+            //System.out.println("Region instructions: " + regionInstructions + "\n");
             totalInstructions *= regionInstructions;
         }
 
@@ -88,54 +90,136 @@ public class Day10 {
         }
     }
 
-    private static long calculateRegionMinInstructions(Region region) {
-        //printRegionMap(map);
+    private static long calculateRegionMinInstructionsAStar(Region region) {
+        PriorityQueue<RegionCandidateAStar> openList =
+                new PriorityQueue<>(Comparator.comparingDouble(RegionCandidateAStar::f));
+        openList.add(new RegionCandidateAStar(0.0, 0, 0.0, region.robots));
 
-        Queue<RegionCandidate> queue = new ArrayDeque<>();
-        queue.add(new RegionCandidate(0, region.robots));
+        Map<List<Coords2D>, Integer> bestG = new HashMap<>();
+        bestG.put(region.robots, 0);
 
-        Set<List<Coords2D>> visited = new HashSet<>();
-        RegionCandidate current;
+        Map<Coords2D, Long> cache = new HashMap<>();
 
-        while (!queue.isEmpty()) {
-            current = queue.poll();
+        while (!openList.isEmpty()) {
+            RegionCandidateAStar current = openList.poll();
 
-            //System.out.print("Current: " + current.coords + " instructions=" + current.instructions + " children: ");
-
-            if (visited.contains(current.robots)) {
+            if (current.g != bestG.get(current.robots)) {
                 continue;
             }
 
-            int childrenCount = 0;
-
-            // TODO: change this loop to nested loops
-            // add to queue condition: not in visited
-            // move logic: move in given direction, but, if crystal, stay
-            for (Coords2D coordsDelta : DIRECTIONS) {
-                Coords2D candidateCoords = new Coords2D(current.coords.row + coordsDelta.row,
-                        current.coords.col + coordsDelta.col);
-                char candidateTileType = map.get(candidateCoords.row).get(candidateCoords.col);
-
-                if (candidateTileType == SHELTER) {
-                    return current.instructions + 1;
-                }
-
-                if (candidateTileType == PATH && !visited.contains(candidateCoords)) {
-                    childrenCount++;
-                    queue.add(new Candidate(current.instructions + 1, candidateCoords));
-                }
+            if (areAllRobotsInShelters(region.map, current.robots)) {
+                //System.out.println("Cache final size: " + cache.size());
+                return current.g;
             }
 
-            //System.out.println(childrenCount);
+            for (Coords2D delta : DIRECTIONS) {
+                List<Coords2D> candidateCoords = calculateCandidateCoords(current.robots, delta, region.map);
 
-            visited.add(current.robots);
+                int candidateG = current.g + 1;
+                Integer previousG = bestG.get(candidateCoords);
+
+                if (previousG == null || candidateG < previousG) {
+                    bestG.put(candidateCoords, candidateG);
+
+                    double candidateH = calculateHeuristic(candidateCoords, region.map, cache);
+                    double candidateF = candidateG + candidateH;
+
+                    openList.add(new RegionCandidateAStar(candidateF,
+                            candidateG, candidateH, candidateCoords));
+                }
+            }
         }
 
         throw new IllegalStateException("Shelters not found");
     }
 
-    private static int calculateRobotMinInstructions(Coords2D robotPos, List<List<Character>> map) {
+    private static long calculateHeuristic(List<Coords2D> robots,
+                                           List<List<Character>> map, Map<Coords2D, Long> cache) {
+
+        long h = 0;
+
+        for (Coords2D robotPos : robots) {
+            Long cachedH = cache.get(robotPos);
+            long robotMinInstructions;
+
+            if (cachedH != null) {
+                robotMinInstructions = cachedH;
+            } else {
+                robotMinInstructions = calculateRobotMinInstructionsBFS(robotPos, map);
+                cache.put(robotPos, robotMinInstructions);
+            }
+
+            h = Math.max(h, robotMinInstructions);
+        }
+
+        return h;
+    }
+
+    // "works" but it is too slow / throws OutOfMemoryError if regions are large
+    private static long calculateRegionMinInstructionsBFS(Region region) {
+        Queue<RegionCandidateBFS> queue = new ArrayDeque<>();
+        queue.add(new RegionCandidateBFS(0, region.robots));
+
+        Set<List<Coords2D>> visited = new HashSet<>();
+        visited.add(region.robots);
+
+        while (!queue.isEmpty()) {
+            RegionCandidateBFS current = queue.poll();
+
+            for (Coords2D delta : DIRECTIONS) {
+                List<Coords2D> candidateCoords = calculateCandidateCoords(current.robots, delta, region.map);
+
+                if (areAllRobotsInShelters(region.map, candidateCoords)) {
+                    return current.instructions + 1;
+                }
+
+                if (visited.add(candidateCoords)) {
+                    queue.add(new RegionCandidateBFS(current.instructions + 1, candidateCoords));
+                }
+            }
+        }
+
+        throw new IllegalStateException("Shelters not found");
+    }
+
+    private static List<Coords2D> calculateCandidateCoords(List<Coords2D> current,
+                                                           Coords2D delta, List<List<Character>> map) {
+
+        List<Coords2D> candidateCoords = new ArrayList<>();
+
+        for (Coords2D currRobotPos : current) {
+            Coords2D newRobotPos = new Coords2D(currRobotPos.row + delta.row, currRobotPos.col + delta.col);
+            char newRobotTileType = getCandidateTileType(map, newRobotPos);
+            Coords2D actualNewRobotPos;
+
+            if (newRobotTileType == CRYSTAL) {
+                actualNewRobotPos = currRobotPos;
+            } else {
+                actualNewRobotPos = newRobotPos;
+            }
+
+            candidateCoords.add(actualNewRobotPos);
+        }
+
+        return candidateCoords;
+    }
+
+    private static boolean areAllRobotsInShelters(List<List<Character>> map, List<Coords2D> candidateCoords) {
+        for (Coords2D robotCoords : candidateCoords) {
+            if (map.get(robotCoords.row).get(robotCoords.col) != SHELTER) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static int calculateRobotMinInstructionsBFS(Coords2D robotPos, List<List<Character>> map) {
         //printRegionMap(map);
+
+        if (getCandidateTileType(map, robotPos) == SHELTER) {
+            return 0;
+        }
 
         Queue<Candidate> queue = new ArrayDeque<>();
         queue.add(new Candidate(0, robotPos));
@@ -152,19 +236,20 @@ public class Day10 {
                 continue;
             }
 
-            int childrenCount = 0;
+           // int childrenCount = 0;
 
             for (Coords2D coordsDelta : DIRECTIONS) {
                 Coords2D candidateCoords = new Coords2D(current.coords.row + coordsDelta.row,
                         current.coords.col + coordsDelta.col);
-                char candidateTileType = map.get(candidateCoords.row).get(candidateCoords.col);
+                char candidateTileType = getCandidateTileType(map, candidateCoords);
 
                 if (candidateTileType == SHELTER) {
                     return current.instructions + 1;
                 }
 
-                if (candidateTileType == PATH && !visited.contains(candidateCoords)) {
-                    childrenCount++;
+                if ((candidateTileType == PATH || candidateTileType == ROBOT) &&
+                        !visited.contains(candidateCoords)) {
+                    //childrenCount++;
                     queue.add(new Candidate(current.instructions + 1, candidateCoords));
                 }
             }
@@ -175,6 +260,10 @@ public class Day10 {
         }
 
         throw new IllegalStateException("Shelter not found");
+    }
+
+    private static char getCandidateTileType(List<List<Character>> map, Coords2D coordinates) {
+        return map.get(coordinates.row).get(coordinates.col);
     }
 
     private static void treatInput(String line) {
@@ -205,7 +294,7 @@ public class Day10 {
         List<Integer> indexes = new ArrayList<>();
 
         for (int i = 0; i < line.length(); i++) {
-            if (line.charAt(i) == Day10.ROBOT) {
+            if (line.charAt(i) == ROBOT) {
                 indexes.add(i);
             }
         }
